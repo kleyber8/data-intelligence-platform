@@ -17,17 +17,31 @@
 
 \set ON_ERROR_STOP on
 
--- ---------- Eliminar usuarios previos si existen ----------
-DROP ROLE IF EXISTS pipeline_user;
-DROP ROLE IF EXISTS dbt_user;
-DROP ROLE IF EXISTS api_user;
-DROP ROLE IF EXISTS analyst_user;
+-- ---------- Creación IDEMPOTENTE de roles (Fase 9 / D8 fix) ----------
+-- Ya NO se hace DROP ROLE: los roles pueden tener privilegios y objetos
+-- dependientes (default privileges, tablas legacy, etc.).
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pipeline_user') THEN
+        EXECUTE 'CREATE ROLE pipeline_user NOSUPERUSER NOCREATEDB NOCREATEROLE';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'dbt_user') THEN
+        EXECUTE 'CREATE ROLE dbt_user NOSUPERUSER NOCREATEDB NOCREATEROLE';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'api_user') THEN
+        EXECUTE 'CREATE ROLE api_user NOSUPERUSER NOCREATEDB NOCREATEROLE';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'analyst_user') THEN
+        EXECUTE 'CREATE ROLE analyst_user NOSUPERUSER NOCREATEDB NOCREATEROLE';
+    END IF;
+END $$;
 
--- ---------- Crear los cuatro usuarios ----------
-CREATE USER pipeline_user  WITH PASSWORD :pipeline_pass  NOSUPERUSER NOCREATEDB NOCREATEROLE;
-CREATE USER dbt_user       WITH PASSWORD :dbt_pass       NOSUPERUSER NOCREATEDB NOCREATEROLE;
-CREATE USER api_user       WITH PASSWORD :api_pass       NOSUPERUSER NOCREATEDB NOCREATEROLE;
-CREATE USER analyst_user   WITH PASSWORD :analyst_pass   NOSUPERUSER NOCREATEDB NOCREATEROLE;
+-- La contraseña y el límite de conexiones se aplican siempre (fuera del DO,
+-- para que psql interpole correctamente las variables :xxx).
+ALTER ROLE pipeline_user PASSWORD :pipeline_pass;
+ALTER ROLE dbt_user      PASSWORD :dbt_pass;
+ALTER ROLE api_user      PASSWORD :api_pass      CONNECTION LIMIT 3;
+ALTER ROLE analyst_user  PASSWORD :analyst_pass  CONNECTION LIMIT 3;
 
 -- ============================================================
 -- pipeline_user: escribe Bronze, Cuarentena, Metadata

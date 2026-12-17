@@ -7,8 +7,12 @@ engine = create_async_engine(
     settings.database_url,
     echo=False,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    # D7: la API comparte PostgreSQL con el batch. Se alinea con api_pool
+    # (3 slots de Airflow) y con ALTER ROLE api_user CONNECTION LIMIT 3.
+    pool_size=3,
+    max_overflow=0,
+    pool_timeout=10,
+    pool_recycle=1800,
 )
 
 AsyncSessionLocal = async_sessionmaker(

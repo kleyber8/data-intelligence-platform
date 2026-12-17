@@ -131,6 +131,8 @@ services:
       - -c
       - |
         airflow db migrate &&
+        airflow pools set postgres_write 1 "D7 Backpressure: un solo escritor batch en PostgreSQL" &&
+        airflow pools set api_pool 3 "D7 Prioridad API: máximo 3 slots de lectura" &&
         airflow users create \
           --username "${AIRFLOW_ADMIN_USER}" \
           --password "${AIRFLOW_ADMIN_PASSWORD}" \

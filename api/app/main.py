@@ -17,6 +17,15 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+
+@app.middleware("http")
+async def add_data_source_header(request, call_next):
+    """Atribución visible en todas las respuestas (GFW + NOAA)."""
+    response = await call_next(request)
+    response.headers["X-Data-Source"] = "GFW / NOAA"
+    response.headers["X-GFW-Attribution"] = "Data provided by Global Fishing Watch"
+    return response
+
 # CORS restrictivo (en producción, cambiar a dominios específicos)
 app.add_middleware(
     CORSMiddleware,

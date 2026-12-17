@@ -18,5 +18,6 @@ async def get_vessel(vessel_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.get("/{vessel_id}/voyages", response_model=List[Voyage])
 async def get_vessel_voyages(vessel_id: str, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(text("SELECT * FROM gold.fact_vessel_voyage WHERE mmsi = :mmsi ORDER BY start_ts DESC"), {"mmsi": vessel_id})
+    # D3/D6: api_user solo tiene SELECT sobre la vista segura
+    result = await db.execute(text("SELECT * FROM gold.v_fact_vessel_voyage_current WHERE mmsi = :mmsi ORDER BY start_ts DESC"), {"mmsi": vessel_id})
     return [dict(r) for r in result.mappings().all()]
