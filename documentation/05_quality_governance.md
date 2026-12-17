@@ -43,6 +43,33 @@ Aplica 3 reglas antes de exponer los datos a la API o a modelos de ML.
 *   **Reglas:** `gold_completeness` (sin nulos en métricas clave), `cross_layer_consistency` (la suma de distancias en Gold debe coincidir con Silver con un margen del 1%) y `freshness_check` (Gold no debe estar más de 24h detrás de Silver).
 *   **Contrato:** Se ejecutan **35 tests dbt** sobre los Data Marts. Cero violaciones registradas.
 
+### 2.4. QG-GFW-1/2/3: la cuarta barrera (Fase 9)
+
+GFW se integra como fuente **complementaria** (nunca reemplaza a NOAA) y por eso tiene sus propios tres gates, implementados en `src/validation/quality_gate_gfw.py`:
+
+| Gate | Capa | Responsabilidad | Resultado final |
+| :--- | :--- | :--- | :--- |
+| **QG-GFW-1** | Bronze | Integridad de identificadores, timestamps y convenciones del productor | `all_passed=true`, **0 violaciones** |
+| **QG-GFW-2** | Silver | Unicidad de `event_id` y referencias de barco/puerto | `all_passed=true`, **0 violaciones** |
+| **QG-GFW-3** | Gold | Completitud, consistencia Silver↔Gold y *freshness* | `all_passed=true`, **0 violaciones** |
+
+#### 2.4.1. De 2.060 violaciones a 0: era un bug nuestro
+
+El QG-GFW-1 original rechazaba **2.060 registros** que en realidad son convenciones legítimas de GFW:
+
+*   **1.281 `port_visits` con `start_ts == end_ts`**: visita instantánea, duración cero esperable.
+*   **779 `gaps` con `end_ts = 1970-01-01T00:00:00Z` y posición `(0,0)`**: centinela de *gap abierto* (aún no cerrado).
+
+La clasificación fue **BUG_NUESTRO**: estábamos imponiendo convenciones de NOAA a un productor con semántica distinta. Corregidas las reglas, el gate pasó de **2.060 → 0 violaciones** sin modificar los datos crudos.
+
+#### 2.4.2. Freshness de 96 h a 120 h: parametrización con evidencia
+
+El primer umbral era de **72 h fijas** y luego 96 h, ambas hardcodeadas. Se parametrizó en `src/config.py` (`gfw_freshness_hours`) y en `vars:` de `dbt/maritime/dbt_project.yml`, sobrescribible por entorno sin tocar código.
+
+La latencia real observada durante la validación fue de **91,2 h inicialmente y hasta 114 h** en la medición final (2026-12-17). Con 96 h el gate marcaba violaciones falsas; con **120 h = 114 h observadas + margen de seguridad**, QG-GFW-3 quedó en **0 violaciones**. El valor está documentado en el código con su justificación.
+
+> **Decisión de gobernanza:** el umbral se mide contra datos reales, no contra un valor teórico. Si la latencia observada supera 120 h, se actualiza el parámetro —no se relajan las reglas ni se silencian las violaciones.
+
 ## 3. El Sistema de Cuarentena (No-Silent Drops)
 
 El antipatrón más peligroso en ingeniería de datos es la **eliminación silenciosa** (dropear registros que no cumplen reglas sin dejar rastro). En esta plataforma, los datos nunca se borran: se aíslan en la tabla `quarantine.quarantine_records`.
@@ -58,7 +85,8 @@ dbt no solo transforma datos; aplica restricciones de esquema que actúan como c
 
 *   **Tests Genéricos:** `not_null`, `unique`, `relationships` (integridad referencial entre dimensiones y hechos) y `accepted_values` (ej. severidad de anomalía solo puede ser `high`, `medium`, `low`).
 *   **Materialización:** los modelos Silver se materializan como **tablas físicas (`table`)** con `post-hooks` que recrean los índices de soporte. Esto resolvió los deadlocks de dbt bajo volumen real y, además, implica que si un test de dbt falla, el orquestador de Airflow detiene el pipeline antes de que el dato corrupto llegue a los dashboards o a la API.
-*   **Acoplamiento de los gates:** DAG 03 (Gold) espera la finalización del QG2 de DAG 02 (Silver) mediante `ExternalTaskSensor`, garantizando que ningún mart se construya sobre una capa Silver no validada en el mismo ciclo.
+*   **Sintaxis de tests:** en dbt 1.12 los tests genéricos usan la sintaxis `arguments:` (migrados en Fase 9 desde `accepted_range`, `accepted_values` y `relationships` antiguos); `dbt parse` termina sin warnings de deprecación.
+*   **Acoplamiento de los gates:** en Fase 8 DAG 03 (Gold) esperaba a DAG 02 (Silver) mediante `ExternalTaskSensor`; en Fase 9 se sustituyó por una verificación directa del último QG2 exitoso en la BD de Airflow, porque las corridas manuales tienen `logical_date` distinto y el sensor esperaba medianoche. Ningún mart se construye sobre una capa Silver no validada.
 
 ## 5. Gobernanza de la Documentación Técnica
 

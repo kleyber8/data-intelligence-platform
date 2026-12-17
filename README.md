@@ -9,7 +9,8 @@
 [![Arquitectura](./documentation/02_architecture.md)](./documentation/02_architecture.md)
 [![Estado](./documentation/03_status_phases.md)](./documentation/03_status_phases.md)
 [![Seguridad](./documentation/04_security_roadmap.md)](./documentation/04_security_roadmap.md)
-[![Stack](./documentation/02_architecture.md)](./documentation/02_architecture.md)
+[![GFW](./documentation/08_gfw_integration.md)](./documentation/08_gfw_integration.md)
+[![Fase 9](./documentation/09_phase9_hardening.md)](./documentation/09_phase9_hardening.md)
 [![Licencia](./LICENSE)](./LICENSE)
 
 </div>
@@ -35,9 +36,17 @@ Buscamos demostrar que la transparencia técnica y el uso de herramientas open-s
 
 ---
 
-## ⚡ Estado de Avance: 8 Fases Cerradas y Validadas
+## ⚡ Estado de Avance: 9 Fases Cerradas + Integración GFW
 
-El pipeline no es teoría. Desde la Fase 8 opera con **datos reales de NOAA (AIS) y del World Port Index**, con un entorno local *end-to-end* validado mediante pruebas automatizadas y Quality Gates calibrados contra el ruido real del sensor GPS marino.
+El pipeline no es teoría. Desde la Fase 8 opera con **datos reales de NOAA (AIS) y del World Port Index**; desde la Fase 9 incorpora **Global Fishing Watch como fuente complementaria** (sin reemplazar NOAA). Entorno local *end-to-end* validado con datos reales, Quality Gates y pruebas automatizadas.
+
+> **Datos proporcionados por Global Fishing Watch** — *Data provided by Global Fishing Watch*
+
+**Cifras reales de cierre (2026-12-17):**
+*   **NOAA:** último archivo público disponible `AIS_2023_12_31.zip` (posiciones hasta **2023-12-30**); 7.313.794 filas cargadas; Bronze 15.470.303 · Silver 15.422.656 · Gold +36.219 viajes.
+*   **GFW:** ventana **[2023-12-23, 2024-01-06]**, **1.369.977 eventos** (665.951 visitas a puerto, 532.530 pesca, 164.689 merodeo, 4.264 encuentros, 2.543 gaps).
+*   **Reconciliación:** **784 `both_agree`** (0,08 % del total; **100 % de los pares comparables**; 0 discrepancias) sobre 1.035.671 filas.
+*   **Calidad:** 6 Quality Gates en verde · `dbt test` PASS=11 (GFW) / 21 (Silver) / 36 (Gold) · DAGs 01/02/03/05/06/07 en `success`.
 
 | Fase | Hito Arquitectónico | Validación Técnica |
 | :--- | :--- | :--- |
@@ -49,6 +58,9 @@ El pipeline no es teoría. Desde la Fase 8 opera con **datos reales de NOAA (AIS
 | **6** | 🔌 **API REST (FastAPI)** | Fachada asíncrona con **JWT**, *Rate Limiting*, validación Pydantic y conexión restringida a Gold. |
 | **7** | 🤖 **Machine Learning** | **XGBoost (ETA)**, **Causalidad de Granger**, ingesta de puertos NGA y endpoint `/predict/eta`. |
 | **8** | 🚀 **Hardening de Producción** | **8.1M registros NOAA reales**, idempotencia SHA-256 (`landed → completed`), **COPY masivo + Lazy API** (Bronze en segundos), **3,804 puertos reales (espejo Hugging Face)**, Silver materializado como `table` con `post-hooks` de índices y **QG2 con threshold de tolerancia del 1%**. |
+| **9** | 🛡️ **Hardening + Integración GFW** | **NOAA intacto + GFW como ADD**: particiones y QG1 *Shadow Partition* re-ejecutable, incrementales sin `--full-refresh`, RLS/vistas seguras, **1.369.977 eventos GFW** y **Reconciliation Mart** con **784 `both_agree`** (0,08 % del total, 100 % de pares comparables). Tag `v0.9.0-hardening-gfw`. |
+
+Detalle operativo: **[08. Integración GFW](./documentation/08_gfw_integration.md)** · **[09. Hardening Fase 9](./documentation/09_phase9_hardening.md)**
 
 ---
 
@@ -65,7 +77,9 @@ data-intelligence-platform/
 │   ├── 04_security_roadmap.md# Seguridad, RBAC y Assume Breach
 │   ├── 05_quality_governance.md# Calidad, linaje, QG y tolerancia de ruido
 │   ├── 06_quickstart_guide.md# Guía de inicio rápido (Fedora/Docker)
-│   └── 07_roadmap.md         # Hoja de ruta (Fases 9 a 12)
+│   ├── 07_roadmap.md         # Hoja de ruta (Fases 10 a 13)
+│   ├── 08_gfw_integration.md # GFW como fuente complementaria y reconciliation
+│   └── 09_phase9_hardening.md# Hardening, particiones y validación con datos reales
 ├── data/                     # Data Lake Local (Estructura Hive / S3)
 │   ├── raw/                  # Capa Landing inmutable
 │   ├── bronze/               # Fidelidad estructural
@@ -75,11 +89,13 @@ data-intelligence-platform/
 │   └── metadata/             # Metadatos de ejecución + idempotencia
 ├── ingestion/                # Scripts de extracción de fuentes externas
 │   ├── maritime/             # NOAA AIS real (Lazy API + COPY masivo + idempotencia)
-│   └── ports/                # World Port Index (espejo CSV Hugging Face)
+│   ├── ports/                # World Port Index (espejo CSV Hugging Face)
+│   └── gfw_events.py         # Ingesta GFW (5 endpoints, rate limit y dedupe)
 ├── src/                      # Código fuente modular (Core lógico)
 │   ├── config.py             # Configuración y Settings (Pydantic)
+│   ├── clients/              # Cliente GFW (Bearer, 5 req/s, 50.000/día, backoff)
 │   ├── storage/              # Clientes de base de datos y S3 (Boto3)
-│   ├── validation/           # Quality Gates 1, 2 y 3
+│   ├── validation/           # Quality Gates 1, 2, 3 y QG-GFW-1/2/3
 │   ├── transformations/      # Módulos matemáticos (Kalman, Resampling)
 │   └── ml/                   # Módulos de Machine Learning (Fase 7)
 │       ├── preprocessing.py  # Split temporal y PCA
@@ -92,7 +108,8 @@ data-intelligence-platform/
 │   └── Dockerfile            # Imagen personalizada con dbt aislado
 ├── dbt/maritime/             # Transformaciones analíticas (ELT)
 │   ├── models/               # Modelos Staging, Intermediate y Marts
-│   ├── macros/               # Macros SQL personalizadas (Haversine)
+│   │   └── gfw/              # Staging, intermediate, marts y reconciliation GFW
+│   ├── macros/               # Macros SQL (Haversine, guard_full_refresh)
 │   └── dbt_project.yml       # Configuración de dbt Core 1.12
 ├── api/                      # Capa de consumo y exposición
 │   └── app/
@@ -105,7 +122,9 @@ data-intelligence-platform/
 │   ├── postgres/init/        # Scripts SQL de inicialización, índices y RBAC
 │   └── minio/                # Configuración de buckets locales
 ├── scripts/                  # Automatización y utilidades de entorno
-│   └── security/             # Scripts de aplicación de RBAC en Postgres
+│   ├── security/             # Scripts de aplicación de RBAC y RLS en Postgres
+│   ├── reconciliation/       # Mapeo de puertos NOAA ↔ GFW
+│   └── migration/            # Exportación legacy y cutover (NO ejecutar sin autorización)
 └── tests/                    # Suite de pruebas automatizadas (Pytest)
 ```
 
@@ -119,11 +138,13 @@ Para mantener el código mantenible y una lectura sin sobrecarga cognitiva, la a
 | :---: | :--- | :--- |
 | 🎯 | **[Visión y Principios](./documentation/01_vision_purpose.md)** | Los fundamentos de ingeniería, el caso de uso y el modelo de colaboración. |
 | 🏛️ | **[Arquitectura de Referencia](./documentation/02_architecture.md)** | El flujo Medallion, la pila tecnológica y las estrategias de carga masiva. |
-| 📊 | **[Estado y Fases](./documentation/03_status_phases.md)** | Radiografía técnica de las 8 fases, incluida la Fase 8 de producción. |
+| 📊 | **[Estado y Fases](./documentation/03_status_phases.md)** | Radiografía técnica de las 9 fases, incluidas Fase 8 y Fase 9 con datos reales. |
 | 🔒 | **[Seguridad y RBAC](./documentation/04_security_roadmap.md)** | Postura de seguridad, trayectoria evolutiva y *Least Privilege*. |
-| 🎯 | **[Calidad y Gobernanza](./documentation/05_quality_governance.md)** | Contratos de datos, linaje, la Triple Barrera de Calidad y el *Threshold* del 1%. |
+| 🎯 | **[Calidad y Gobernanza](./documentation/05_quality_governance.md)** | Contratos de datos, linaje, Quality Gates y los *thresholds* del 1% y 120 h. |
 | 🚀 | **[Guía de Inicio Rápido](./documentation/06_quickstart_guide.md)** | El paso a paso en terminal para levantar toda la plataforma en Fedora. |
-| 🗺️ | **[Hoja de Ruta (Roadmap)](./documentation/07_roadmap.md)** | Próximos hitos: ML Avanzado, LLMs con Gemini, AWS y Snowflake. |
+| 🗺️ | **[Hoja de Ruta (Roadmap)](./documentation/07_roadmap.md)** | Próximos hitos: CI/CD, AWS, Terraform y Snowflake. |
+| 🌐 | **[Integración GFW](./documentation/08_gfw_integration.md)** | Fuente complementaria, rate limit, dedupe, mapeo de puertos y `both_agree = 784`. |
+| 🛡️ | **[Hardening Fase 9](./documentation/09_phase9_hardening.md)** | Particiones, Shadow Partition, incrementales, RLS y métricas finales. |
 
 ---
 
@@ -157,5 +178,5 @@ Distribuido bajo la **Licencia MIT**. Consulta [`LICENSE`](./LICENSE) para más 
 <div align="center">
 <i>Construido con rigor de ingeniería, documentado con honestidad técnica y abierto a quien quiera aprender.</i>
 <br>
-<b>Data Intelligence Platform · Fase 8 · Producción con Datos Reales · 2026</b>
+<b>Data Intelligence Platform · Fase 9 · Hardening + GFW con Datos Reales · 2026</b>
 </div>

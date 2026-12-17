@@ -1,8 +1,8 @@
 # 🗺️ Hoja de Ruta (Roadmap) y Trabajo Futuro
 
-El proyecto está diseñado bajo una arquitectura altamente extensible. La culminación de la Fase 6 (API REST) marca el final de la infraestructura base y el comienzo de la capa de consumo avanzado. 
+El proyecto está diseñado bajo una arquitectura altamente extensible. La culminación de la Fase 6 (API REST) marca el final de la infraestructura base y el comienzo de la capa de consumo avanzado.
 
-Las siguientes fases (7 a 12) representan la evolución natural del ecosistema: desde la analítica descriptiva hasta la inteligencia predictiva y el despliegue Cloud-native.
+Las fases **7 y 8** están cerradas y la **Fase 9 (Hardening + Integración GFW)** se cerró el 2026-12-17 con el tag `v0.9.0-hardening-gfw`. Las fases **10 a 13** representan la evolución natural del ecosistema: automatización de calidad y despliegue Cloud-native.
 
 ## Fase 7: Machine Learning Avanzado y Detección de Anomalías
 **Objetivo:** Transformar los datos históricos de Gold en modelos predictivos.
@@ -19,7 +19,15 @@ Las siguientes fases (7 a 12) representan la evolución natural del ecosistema: 
 *   **Mitigación de Alucinaciones:** El LLM no consulta la base de datos cruda ni genera texto libre desde cero. Recibe un *prompt* inyectado con métricas exactas (JSON estructurado) y su tarea es únicamente redactar.
 *   **Trazabilidad:** Cada briefing generado almacenará metadatos sobre qué modelo se usó, qué versión del *prompt* y qué IDs de eventos de origen alimentaron el texto.
 
-## Fase 9: CI/CD y Automatización de Calidad
+## ✅ Fase 9: Hardening + Integración GFW (CERRADA)
+**Estado:** cerrada el 2026-12-17 · tag `v0.9.0-hardening-gfw` · ver [08. Integración GFW](./08_gfw_integration.md) y [09. Hardening](./09_phase9_hardening.md).
+
+*   NOAA intacto + GFW como fuente complementaria (**ADD**, no REPLACE).
+*   Shadow Partition re-ejecutable en QG1, incrementales sin `--full-refresh`, RLS y vistas seguras, pools de Airflow.
+*   **1.369.977 eventos GFW** y **784 `both_agree`** (0,08 % del total; 100 % de pares comparables) sobre 1.035.671 filas de reconciliación.
+*   6 Quality Gates en verde; `dbt test` PASS=11/21/36; DAGs 01/02/03/05/06/07 `success`.
+
+## Fase 10: CI/CD y Automatización de Calidad
 **Objetivo:** Garantizar que cualquier contribución al repositorio no rompa el pipeline (Integración Continua).
 *   **GitHub Actions:** Pipeline automatizado en cada `git push` o `pull_request`.
 *   **Etapas del Pipeline:**
@@ -29,19 +37,19 @@ Las siguientes fases (7 a 12) representan la evolución natural del ecosistema: 
     *   `docker build` (Asegurar que las imágenes compilan).
 *   **Análisis de Seguridad:** Escaneo de dependencias vulnerables con Dependabot y análisis estático de código (SAST).
 
-## Fase 10: Infraestructura Cloud (AWS)
+## Fase 11: Infraestructura Cloud (AWS)
 **Objetivo:** Migrar el ecosistema *Local-First* a un entorno *Cloud-Where-Useful* productivo.
 *   **Almacenamiento:** Migración del Data Lake local (MinIO) a **AWS S3**, utilizando cifrado KMS y políticas de ciclo de vida para archivar datos crudos antiguos.
 *   **Seguridad:** Implementación de **AWS Secrets Manager** para eliminar las variables de entorno en texto plano. Uso de roles **IAM** estrictos para que los servicios (ej. Lambda, EC2) se comuniquen entre sí sin contraseñas estáticas.
 *   **Procesamiento Serverless:** Uso de **AWS Lambda** y **CloudWatch** para ejecutar tareas de monitoreo de datos o ingestas de bajo volumen bajo demanda.
 *   **Redes:** Configuración de **VPC privadas**, subnets y Security Groups para aislar las bases de datos PostgreSQL del internet público.
 
-## Fase 11: Infrastructure as Code (Terraform)
+## Fase 12: Infrastructure as Code (Terraform)
 **Objetivo:** Desplegar y versionar toda la infraestructura Cloud de forma declarativa.
 *   **Terraform:** Toda la infraestructura de AWS (S3, RDS, IAM, Lambdas) se definirá en archivos `.tf`.
 *   **Beneficios:** Reproducibilidad total. En lugar de crear servidores a mano, se ejecuta `terraform apply` para levantar el entorno de producción en minutos. El *state* de Terraform se guardará cifrado en S3 para evitar modificaciones manuales no autorizadas.
 
-## Fase 12: Migración Analítica a Snowflake
+## Fase 13: Migración Analítica a Snowflake
 **Objetivo:** Evaluar el rendimiento de un Data Warehouse Cloud moderno frente a PostgreSQL local.
 *   **Migración:** Replicar los modelos de dbt (Silver y Gold) para que se ejecuten sobre Snowflake.
 *   **Comparación Arquitectónica:** Experimentar con diferentes estrategias de Snowflake:

@@ -1,6 +1,6 @@
 # 📊 Estado de Avance: Radiografía Técnica de las Fases
 
-Este documento detalla la implementación y validación técnica de las 8 fases completadas. No es teoría; es el registro de un ecosistema local *end-to-end* operativo —**desde la Fase 8, con datos reales de producción (NOAA AIS y World Port Index)**—, validado con Quality Gates, pruebas automatizadas y métricas de ejecución.
+Este documento detalla la implementación y validación técnica de las 9 fases completadas. No es teoría; es el registro de un ecosistema local *end-to-end* operativo —**desde la Fase 8, con datos reales de producción (NOAA AIS y World Port Index)**, y desde la Fase 9 con **Global Fishing Watch como fuente complementaria**—, validado con Quality Gates, pruebas automatizadas y métricas de ejecución.
 
 ## 🏗️ Fase 1: Bootstrap e Infraestructura
 **Objetivo:** Levantar un entorno reproducible y aislado.
@@ -106,6 +106,22 @@ Este documento detalla la implementación y validación técnica de las 8 fases 
     *   **Idempotencia verificada:** re-ejecución del DAG 01 ante el mismo archivo diario → `status=already_processed`, 0 filas duplicadas (validación por `source_url` + checksum SHA-256 en `metadata.ingestion_runs`).
     *   **QG2 con datos reales:** 2,849 violaciones iniciales (0% de tasa de paso) → **threshold del 1%**: gate en verde evaluando el porcentaje global (`spatial_continuity + temporal_continuity`) sobre 8.1M de registros analizados.
     *   **Estabilidad dbt:** 0 deadlocks tras el cambio a materialización `table` con post-hooks de índices en Silver.
+
+---
+## 🛡️ Fase 9: Hardening de Producción + Integración GFW (CERRADA)
+
+**Fecha de cierre:** 2026-12-17 · **Tag:** `v0.9.0-hardening-gfw`
+
+**Objetivo:** mantener NOAA intacto y añadir GFW como fuente complementaria, cerrando el ciclo con evidencia real de cruce entre ambas fuentes. Detalle completo en [09. Hardening Fase 9](./09_phase9_hardening.md) y [08. Integración GFW](./08_gfw_integration.md).
+
+*   **DAG 01 reparado:** el error original fue `ValueError: NOAA no tiene archivos publicados en los últimos 180 días`. NOAA no publica 2024-2026; se amplió el lookback a 1.460 días con escaneo por año y búsqueda binaria. Último archivo real: **`AIS_2023_12_31.zip`** (284.720.709 bytes), datos hasta **2023-12-30**. Los intentos con 2024-01-01, 2025-01-01 y 2026-01-01 devuelven 404.
+*   **QG1 por Shadow Partition:** re-ejecutable (sufijo UUID en índices, limpieza de sombras, manejo seguro del `DEFAULT`). Resultado: 7.313.794 filas, 7.294.484 válidas, 19.310 en cuarentena.
+*   **Datos reales:** Bronze 15.470.303 · Silver 15.422.656 · Gold +36.219 viajes; `max(position_ts)=2023-12-30 23:59:59+00`.
+*   **GFW:** ventana [2023-12-23, 2024-01-06] con **1.369.977 eventos** (665.951 port visits, 532.530 fishing, 164.689 loitering, 4.264 encounters, 2.543 gaps).
+*   **Reconciliation Mart:** cruce `noaa.mmsi = gfw.ssvid` y puertos por `anchorageId`/nombre/lat-lon. **784 `both_agree`** (0,08 % del total; 100 % de pares comparables; 0 `both_disagree`), 979.801 `gfw_only` (94,61 %) y 55.086 `noaa_only` (5,32 %) sobre 1.035.671 filas.
+*   **Calidad:** QG1/QG2/QG3 y QG-GFW-1/2/3 en verde. `dbt test`: PASS=11 (GFW), 21 (Silver), 36 (Gold). DAGs 01/02/03/05/06/07 `success`. API `/health` 200 con headers de atribución.
+
+> La causa del `both_agree = 0` inicial fue un bug nuestro: `dim_port` tenía coordenadas Web Mercator convertidas dos veces (~0.0004 en lugar de ~48°). El mart usa ahora `bronze.bronze_ports` con coordenadas crudas; no se borraron datos.
 
 ---
 *Documento mantenido bajo el esquema: problema → alternativas → decisión → justificación → consecuencias.*
