@@ -17,6 +17,14 @@ clean-targets:
 on-run-start:
   - "SET work_mem = '256MB'"
 
+vars:
+  ingestion_run_id: ""
+  window_start: "1970-01-01 00:00:00+00"
+  silver_lookback_hours: 36
+  rebuild_from: ""
+  # Latencia real observada GFW: 114 h (2026-12-17). Margen: 120 h.
+  gfw_freshness_hours: 120
+
 models:
   maritime:
     staging:
@@ -31,3 +39,20 @@ models:
       +materialized: table
       +schema: gold
       +tags: ["gold"]
+    gfw:
+      staging:
+        +materialized: view
+        +schema: silver_gfw
+        +tags: ["gfw", "gfw_silver"]
+      intermediate:
+        +materialized: view
+        +schema: silver_gfw
+        +tags: ["gfw", "gfw_silver"]
+      marts:
+        +materialized: table
+        +schema: gold_gfw
+        +tags: ["gfw", "gfw_gold"]
+      reconciliation:
+        +materialized: table
+        +schema: reconciliation
+        +tags: ["gfw", "reconciliation"]

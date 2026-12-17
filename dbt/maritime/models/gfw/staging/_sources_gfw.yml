@@ -1,0 +1,20 @@
+version: 2
+
+# Data provided by Global Fishing Watch
+sources:
+  - name: bronze_gfw
+    schema: bronze
+    description: "Bronze de eventos GFW (fuente complementaria). Data provided by Global Fishing Watch."
+    tables:
+      - name: bronze_gfw_port_visits
+      - name: bronze_gfw_fishing_events
+      - name: bronze_gfw_encounters
+      - name: bronze_gfw_loitering
+      - name: bronze_gfw_gaps
+      - name: bronze_gfw_vessels
+
+  - name: reconciliation
+    schema: reconciliation
+    tables:
+      - name: port_mapping
+      - name: port_mapping_review

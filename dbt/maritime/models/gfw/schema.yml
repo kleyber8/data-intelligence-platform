@@ -1,0 +1,40 @@
+version: 2
+
+# Data provided by Global Fishing Watch
+models:
+  - name: stg_gfw_port_visits
+    description: "Visitas a puerto GFW (staging). Data provided by Global Fishing Watch."
+    columns:
+      - name: event_id
+        tests: [not_null, unique]
+      - name: vessel_id
+        tests: [not_null]
+      - name: start_ts
+        tests: [not_null]
+      - name: lat
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -90
+                max_value: 90
+      - name: lon
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -180
+                max_value: 180
+      - name: confidence
+        tests:
+          - accepted_values:
+              arguments:
+                values: [2, 3, 4]
+
+  - name: int_gfw_events
+    description: "Eventos GFW normalizados (3FN). Data provided by Global Fishing Watch."
+    columns:
+      - name: event_id
+        tests: [not_null]
+      - name: vessel_id
+        tests: [not_null]
+      - name: start_ts
+        tests: [not_null]
