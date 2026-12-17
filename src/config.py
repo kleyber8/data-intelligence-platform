@@ -47,6 +47,30 @@ class Settings(BaseSettings):
     postgres_user: str = "maritime_user"
     postgres_password: str = "change_me_dev_only"
 
+    # Global Fishing Watch (fuente complementaria, nunca reemplaza a NOAA)
+    gfw_api_token: str = ""
+    gfw_api_access_token: str = ""
+    gfw_api_base_url: str = "https://gateway.api.globalfishingwatch.org/v3"
+    gfw_attribution: str = "Data provided by Global Fishing Watch"
+    # Latencia real observada GFW: ~114 h (medida 2026-12-17).
+    # 120 h = observado + margen de seguridad. Umbral sobrescribible por entorno.
+    gfw_freshness_hours: int = 120
+    # NOAA publica datos históricos con años de retraso. 1460 días (4 años)
+    # permite encontrar el último archivo publicado (2023-12-31 observado).
+    noaa_lookback_days: int = 1460
+    noaa_scan_years: int = 5
+
+    def require_gfw_token(self) -> str:
+        """Fail-fast: ninguna llamada a GFW sin token personal válido."""
+        token = (self.gfw_api_token or self.gfw_api_access_token or "").strip()
+        if not token:
+            raise RuntimeError(
+                "GFW_API_TOKEN/GFW_API_ACCESS_TOKEN no configurado. Regístrate en "
+                "https://globalfishingwatch.org/our-apis/tokens/signup, crea un token "
+                "y añádelo a .env antes de ejecutar los DAGs de GFW."
+            )
+        return token
+
     @property
     def postgres_dsn(self) -> str:
         return (
