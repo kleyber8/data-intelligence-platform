@@ -18,7 +18,9 @@ SOURCE_SYSTEM = "ports"
 BRONZE_SCHEMA, BRONZE_TABLE = "bronze", "bronze_ports"
 
 COLUMN_ALIASES = {
-    "port_index": ("port_index", "index_no", "index", "porto_index", "id"),
+    # El espejo de Hugging Face cambió su esquema: ya no trae 'port_index'.
+    # 'slug' es único (3804/3804) y nunca nulo; 'locode' tiene nulos, por eso va después.
+    "port_index": ("port_index", "index_no", "index", "porto_index", "slug", "locode", "id"),
     "region_name": ("region_name", "region_no", "region"),
     "port_name": ("port_name", "name", "port"),
     "country": ("country", "country_code", "country_iso3"),
@@ -66,6 +68,13 @@ def _download_csv(url: str) -> Path:
 
 def _load_and_clean(csv_path: Path) -> pl.DataFrame:
     raw = pl.read_csv(csv_path, infer_schema_length=0, truncate_ragged_lines=True)
+
+    # Validación temprana de esquema: el espejo puede cambiar columnas sin aviso.
+    expected = {"slug", "name", "latitude", "longitude"}
+    actual = set(raw.columns)
+    if not expected.issubset(actual):
+        raise ValueError(f"CSV missing columns: {expected - actual}")
+
     headers = {c.lower(): c for c in raw.columns}
     resolved = {target: next((headers[a] for a in aliases if a in headers), None) for target, aliases in COLUMN_ALIASES.items()}
     
