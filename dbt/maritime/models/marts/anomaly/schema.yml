@@ -12,9 +12,11 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: ['speed_anomaly']
+              arguments:
+                values: ['speed_anomaly']
       - name: severity
         tests:
           - not_null
           - accepted_values:
-              values: ['low', 'medium', 'high']
+              arguments:
+                values: ['low', 'medium', 'high']

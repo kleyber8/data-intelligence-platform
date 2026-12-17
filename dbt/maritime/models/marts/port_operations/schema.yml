@@ -18,8 +18,9 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('dim_port')
-              field: port_id
+              arguments:
+                to: ref('dim_port')
+                field: port_id
       - name: day
         tests: [not_null]
       - name: arrivals

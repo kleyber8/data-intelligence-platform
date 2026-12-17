@@ -8,8 +8,9 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('dim_port')
-              field: port_id
+              arguments:
+                to: ref('dim_port')
+                field: port_id
       - name: hour
         tests: [not_null]
       - name: congestion_score
@@ -18,4 +19,5 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: ['low', 'moderate', 'high', 'critical']
+              arguments:
+                values: ['low', 'moderate', 'high', 'critical']

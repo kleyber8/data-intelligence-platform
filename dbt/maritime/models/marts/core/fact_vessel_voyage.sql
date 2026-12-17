@@ -1,7 +1,24 @@
-{{ config(materialized='table', tags=['gold', 'marts']) }}
+{{ config(
+    materialized='incremental',
+    incremental_strategy='delete+insert',
+    unique_key=['track_id', 'start_ts'],
+    on_schema_change='append_new_columns',
+    pre_hook=[guard_full_refresh()],
+    post_hook=[
+      "CREATE INDEX IF NOT EXISTS idx_fact_vessel_voyage_mmsi_start ON {{ this }}(mmsi, start_ts DESC)",
+      "ANALYZE {{ this }}"
+    ],
+    tags=['gold', 'marts']
+) }}
 
 WITH tracks AS (
     SELECT * FROM {{ ref('int_vessel_tracks') }}
+    {% if is_incremental() %}
+    WHERE position_ts >= (
+        SELECT coalesce(max(end_ts), '1970-01-01 00:00:00+00'::timestamptz)
+        FROM {{ this }}
+    ) - interval '7 days'
+    {% endif %}
 ),
 
 first_position AS (
@@ -36,7 +53,8 @@ aggregated AS (
         COALESCE(SUM(distance_km), 0)::DOUBLE PRECISION       AS total_distance_km,
         AVG(speed_over_ground)::DOUBLE PRECISION              AS avg_speed_knots,
         MAX(calculated_speed_knots)::DOUBLE PRECISION         AS max_speed_knots,
-        COUNT(*)::INTEGER                                     AS num_positions
+        COUNT(*)::INTEGER                                     AS num_positions,
+        MAX(ingestion_run_id)::uuid                           AS last_ingestion_run_id
     FROM tracks
     GROUP BY track_id, mmsi
 )
@@ -57,6 +75,7 @@ SELECT
     f.start_longitude,
     l.end_latitude,
     l.end_longitude,
+    a.last_ingestion_run_id,
     NOW() AS created_at
 FROM aggregated a
 INNER JOIN first_position f USING (track_id)
