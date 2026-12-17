@@ -115,3 +115,6 @@ Thumbs.db
 *.tmp
 .Trash-*
 *.sqlite3
+
+# Backups locales (dump de cutover)
+backups/
