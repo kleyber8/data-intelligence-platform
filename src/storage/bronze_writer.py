@@ -32,7 +32,28 @@ def write_bronze_from_landing(ingestion_run_id: str) -> int:
 
     cursor.execute("SET LOCAL synchronous_commit = OFF;")
     cursor.execute("SET LOCAL maintenance_work_mem = '512MB';")
-    
+
+    def _set_autovacuum(enabled: bool) -> None:
+        """Desactiva/activa autovacuum en el padre y TODAS sus particiones."""
+        flag = "true" if enabled else "false"
+        # PostgreSQL no permite storage parameters en tabla particionada;
+        # solo se aplica a las particiones hoja.
+        cursor.execute(f"""
+            DO $$
+            DECLARE r record;
+            BEGIN
+                FOR r IN
+                    SELECT relid FROM pg_partition_tree('bronze.bronze_ais_position')
+                    WHERE relid <> 'bronze.bronze_ais_position'::regclass
+                LOOP
+                    EXECUTE format('ALTER TABLE %s SET (autovacuum_enabled = {flag})',
+                                   r.relid::regclass::text);
+                END LOOP;
+            END $$;
+        """)
+
+    _set_autovacuum(False)
+
     expected_cols = [
         "ingestion_row_id", "mmsi", "latitude", "longitude", 
         "speed_over_ground", "course_over_ground", "heading", 
@@ -97,6 +118,14 @@ def write_bronze_from_landing(ingestion_run_id: str) -> int:
         logger.error(f"Error en la carga: {e}")
         raise
     finally:
+        # Restaurar SIEMPRE el autovacuum, incluso si el COPY falló.
+        # Se captura Exception a propósito: limpieza en el camino de error;
+        # nunca debe enmascarar la excepción original del COPY.
+        try:
+            _set_autovacuum(True)
+            conn.commit()
+        except Exception:
+            conn.rollback()
         cursor.close()
         conn.close()
 
