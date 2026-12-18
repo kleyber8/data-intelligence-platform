@@ -1,4 +1,11 @@
-{{ config(materialized='table', tags=['gold', 'marts']) }}
+{# El join por bbox sobre ~24M posiciones necesita idx_stg_ais_lat_lon;
+   el planificador prefiere seq-scan y tarda >1 h. Forzar index-scan
+   en esta transacción lo reduce a minutos. #}
+{{ config(
+    materialized='table',
+    tags=['gold', 'marts'],
+    pre_hook=["SET LOCAL enable_seqscan = off"]
+) }}
 
 WITH vessel_positions AS (
     SELECT

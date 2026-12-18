@@ -8,7 +8,8 @@
 {% endif %}
 
 {# Patrón Shadow en Silver: se quitan los índices en pre_hook y se
-   recrean en post_hook para no mantenerlos durante el INSERT. #}
+   recrean en post_hook para no mantenerlos durante el INSERT.
+   idx_stg_ais_lat_lon soporta el join por bbox con dim_port en agg_port_congestion. #}
 {{ config(
     materialized='incremental',
     incremental_strategy='append',
@@ -18,12 +19,14 @@
       guard_full_refresh(),
       "DROP INDEX IF EXISTS silver.idx_stg_ais_mmsi_ts",
       "DROP INDEX IF EXISTS silver.idx_stg_ais_row_id",
+      "DROP INDEX IF EXISTS silver.idx_stg_ais_lat_lon",
       "DELETE FROM {{ this }} WHERE ingestion_run_id::text = '" ~ v_run_id ~ "'"
         if v_run_id else "SELECT 1"
     ],
     post_hook=[
       "CREATE INDEX IF NOT EXISTS idx_stg_ais_mmsi_ts ON {{ this }}(mmsi, position_ts)",
       "CREATE INDEX IF NOT EXISTS idx_stg_ais_row_id ON {{ this }}(ingestion_row_id)",
+      "CREATE INDEX IF NOT EXISTS idx_stg_ais_lat_lon ON {{ this }}(latitude, longitude)",
       "ANALYZE {{ this }}"
     ]
 ) }}

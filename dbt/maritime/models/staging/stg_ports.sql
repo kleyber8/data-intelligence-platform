@@ -16,9 +16,11 @@ typed AS (
         COALESCE(NULLIF(TRIM(country), ''), 'UNK')::VARCHAR(10)        AS country_code,
         COALESCE(NULLIF(TRIM(region_name), ''), 'UNKNOWN')::VARCHAR(50) AS region_name,
         
-        -- Conversión de Web Mercator (metros) a WGS84 (grados decimales)
-        degrees(2.0 * atan(exp(latitude / 6378137.0)) - pi() / 2.0)::DOUBLE PRECISION AS latitude,
-        degrees(longitude / 6378137.0)::DOUBLE PRECISION AS longitude,
+        -- bronze.bronze_ports YA está en WGS84 (rango -90..90 / -180..180).
+        -- Aplicar aquí la conversión Web Mercator -> WGS84 era un error:
+        -- producía ~0.0004 en vez de ~48 grados y rompía dim_port y sus bboxes.
+        latitude::DOUBLE PRECISION AS latitude,
+        longitude::DOUBLE PRECISION AS longitude,
         
         COALESCE(NULLIF(TRIM(harbor_size), ''), 'Unknown')::VARCHAR(50) AS harbor_size,
         COALESCE(NULLIF(TRIM(harbor_type), ''), 'Unknown')::VARCHAR(50) AS harbor_type
