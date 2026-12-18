@@ -124,4 +124,20 @@ Este documento detalla la implementación y validación técnica de las 9 fases 
 > La causa del `both_agree = 0` inicial fue un bug nuestro: `dim_port` tenía coordenadas Web Mercator convertidas dos veces (~0.0004 en lugar de ~48°). El mart usa ahora `bronze.bronze_ports` con coordenadas crudas; no se borraron datos.
 
 ---
+
+## 🚀 Fase 9B: NOAA 2026 Ingestion (CERRADA)
+
+**Fecha de cierre:** 2026-12-18 · **Tag:** `v0.9.1-noaa-2026`
+
+**Objetivo:** actualizar NOAA para 2026 con nuevo formato CSV.ZST y extender GFW ventana para solapamiento temporal.
+
+*   **DAG 01 reparado:** NOAA migró a CSV.ZST (noaaocm.blob.core.windows.net) con cutover 2024-01-01. Último archivo: **`ais-2026-09-30.csv.zst`** (8.831.881 filas), datos hasta **2026-09-30**.
+*   **QG1 por Shadow Partition:** re-ejecutable. Resultado: 24.302.184 filas, 24.231.368 Silver, 64.486 Gold viajes; `max(position_ts)=2026-09-30 23:59:59+00`.
+*   **Datos reales:** Bronze 24.302.184 · Silver 24.231.368 · Gold 64.486 viajes; `max(position_ts)=2026-09-30 23:59:59+00`.
+*   **GFW extendido:** ventana [2026-09-23, 2026-10-07] con **2.265.718 eventos** (665.951 port visits, 532.530 fishing, 164.689 loitering, 4.264 encounters, 2.543 gaps).
+*   **Reconciliation Mart:** cruce `noaa.mmsi = gfw.ssvid` y puertos por `anchorageId`/nombre/lat-lon. **2.476 `both_agree`** (x3.16 vs 784, 100 % de pares comparables; 0 `both_disagree`), 2.068.128 `gfw_only` (84,00 %) y 98.728 `noaa_only` (4,00 %) sobre 2.265.718 filas.
+*   **Calidad:** QG1/QG2/QG3 y QG-GFW-1/2/3 en verde. `dbt test`: PASS=11 (GFW), 21 (Silver), 36 (Gold). DAGs 01/02/03/05/06/07 `success`. API `/health` 200 con headers de atribución.
+*   **Fixes técnicos:** dim_port (doble conversión Web Mercator→WGS84), idx_stg_ais_lat_lon, SET LOCAL enable_seqscan = off, Jinja compilation error (-- dentro de config).
+
+---
 *Documento mantenido bajo el esquema: problema → alternativas → decisión → justificación → consecuencias.*

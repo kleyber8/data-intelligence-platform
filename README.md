@@ -58,7 +58,7 @@ El pipeline no es teoría. Desde la Fase 8 opera con **datos reales de NOAA (AIS
 | **6** | 🔌 **API REST (FastAPI)** | Fachada asíncrona con **JWT**, *Rate Limiting*, validación Pydantic y conexión restringida a Gold. |
 | **7** | 🤖 **Machine Learning** | **XGBoost (ETA)**, **Causalidad de Granger**, ingesta de puertos NGA y endpoint `/predict/eta`. |
 | **8** | 🚀 **Hardening de Producción** | **8.1M registros NOAA reales**, idempotencia SHA-256 (`landed → completed`), **COPY masivo + Lazy API** (Bronze en segundos), **3,804 puertos reales (espejo Hugging Face)**, Silver materializado como `table` con `post-hooks` de índices y **QG2 con threshold de tolerancia del 1%**. |
-| **9** | 🛡️ **Hardening + Integración GFW** | **NOAA intacto + GFW como ADD**: particiones y QG1 *Shadow Partition* re-ejecutable, incrementales sin `--full-refresh`, RLS/vistas seguras, **1.369.977 eventos GFW** y **Reconciliation Mart** con **784 `both_agree`** (0,08 % del total, 100 % de pares comparables). Tag `v0.9.0-hardening-gfw`. |
+| **9** | 🛡️ **Hardening + Integración GFW** | **NOAA 2026 ingested (CSV.ZST)**: particiones y QG1 *Shadow Partition* re-ejecutable, incrementales sin `--full-refresh`, RLS/vistas seguras, **2.265.718 eventos GFW** y **Reconciliation Mart** con **2.476 `both_agree`** (x3.16 vs 784, 100 % de pares comparables). Tag `v0.9.0-hardening-gfw`. |
 
 Detalle operativo: **[08. Integración GFW](./documentation/08_gfw_integration.md)** · **[09. Hardening Fase 9](./documentation/09_phase9_hardening.md)**
 
