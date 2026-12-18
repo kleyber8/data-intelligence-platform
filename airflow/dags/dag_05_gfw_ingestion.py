@@ -24,6 +24,13 @@ POOL = "postgres_write"
     max_active_runs=1,
     default_args={"owner": "data-eng", "retries": 1, "retry_delay": timedelta(minutes=5)},
     tags=["gfw", "ingestion"],
+    doc_md="""
+    DAG 05 — ingesta GFW (Data provided by Global Fishing Watch).
+
+    Parámetros (dag_run.conf):
+      - gfw_start / gfw_end (YYYY-MM-DD): ventana explícita a ingestarse.
+        Si faltan, se usan los últimos 7 días (`recent_window`).
+    """,
 )
 def gfw_ingestion_dag():
 
@@ -36,10 +43,14 @@ def gfw_ingestion_dag():
         return {"token": "eyJ...M_B", "attribution": settings.gfw_attribution}
 
     @task(task_id="ingest_gfw_events", pool=POOL, execution_timeout=timedelta(hours=2))
-    def ingest(endpoint: str) -> dict:
+    def ingest(endpoint: str, **context) -> dict:
+        dr = context.get("dag_run")
+        conf = (dr.conf or {}) if dr else {}
+        start, end = conf.get("gfw_start"), conf.get("gfw_end")
         from ingestion.gfw_events import run
-        result = run(days=7, endpoints=[endpoint])
-        logger.info("GFW %s completado. %s", endpoint, settings.gfw_attribution)
+        result = run(days=7, endpoints=[endpoint], start_date=start, end_date=end)
+        logger.info("GFW %s [%s..%s] completado. %s", endpoint,
+                    result["window"][0], result["window"][1], settings.gfw_attribution)
         return result
 
     @task(task_id="run_qg_gfw_1", pool=POOL)

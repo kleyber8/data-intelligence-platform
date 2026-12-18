@@ -270,8 +270,25 @@ def ingest_endpoint(client: GFWClient, endpoint: str, start: str, end: str, limi
         raw_path.unlink(missing_ok=True)
 
 
-def run(days: int = 7, endpoints: list[str] | None = None) -> dict[str, Any]:
-    start, end = recent_window(days)
+def run(days: int = 7, endpoints: list[str] | None = None,
+        start_date: str | None = None, end_date: str | None = None) -> dict[str, Any]:
+    """Ingesta una ventana de eventos GFW con idempotencia por endpoint+ventana.
+
+    Args:
+        days: Días hacia atrás si no se dan fechas explícitas (default 7).
+        endpoints: Endpoints a ingestarse (default todos).
+        start_date: Fecha ISO 'YYYY-MM-DD' de inicio de la ventana.
+        end_date: Fecha ISO 'YYYY-MM-DD' de fin de la ventana.
+
+    Returns:
+        Dict con ventana, atribución y resultado por endpoint.
+
+    Raises:
+        ValueError: si solo se proporciona una de las dos fechas.
+    """
+    if bool(start_date) != bool(end_date):
+        raise ValueError("start_date y end_date deben indicarse juntos")
+    start, end = (start_date, end_date) if start_date and end_date else recent_window(days)
     targets = endpoints or list(EVENT_DATASETS)
     results: dict[str, Any] = {}
     with GFWClient() as client:
