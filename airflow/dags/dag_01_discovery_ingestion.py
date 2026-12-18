@@ -33,6 +33,9 @@ POSTGRES_POOL = "postgres_write"
     Configuración (src/config.py):
       - noaa_lookback_days (1460): histórico máximo a inspeccionar.
       - noaa_scan_years (5): años hacia atrás que se sondean con HEAD.
+      - noaa_csvzst_base_url: blob OCM con CSV.ZST diario (vigente desde 2024).
+      - noaa_csvzst_cutover_date (2024-01-01): antes se usa el ZIP legacy.
+      - noaa_download_timeout_seconds (300): descarga de ~265 MB comprimidos.
     """
 )
 def discovery_ingestion_dag():
@@ -63,6 +66,12 @@ def discovery_ingestion_dag():
         forced = (context.get("dag_run").conf or {}).get("noaa_date") if context.get("dag_run") else None
 
         def url_for(value: date) -> str:
+            """URL según formato vigente: CSV.ZST del blob desde el cutover, ZIP legacy antes."""
+            if value >= settings.noaa_csvzst_cutover_date:
+                return (
+                    f"{settings.noaa_csvzst_base_url}/csv{value.year}/"
+                    f"ais-{value.isoformat()}.csv.zst"
+                )
             return (
                 "https://coast.noaa.gov/htdata/CMSP/AISDataHandler/"
                 f"{value.year}/AIS_{value.year}_{value.month:02d}_{value.day:02d}.zip"
@@ -80,7 +89,6 @@ def discovery_ingestion_dag():
                 logger.info("Override manual de NOAA: %s", forced)
             else:
                 end = logical_date.date()
-                start = end - timedelta(days=settings.noaa_lookback_days)
                 candidates = []
                 if available(end):
                     candidates = [end]
@@ -108,8 +116,8 @@ def discovery_ingestion_dag():
 
             day = candidates[0]
             url = url_for(day)
-            logger.info("Último archivo NOAA disponible: AIS_%s_%s_%s.zip (%s)",
-                        day.year, f"{day.month:02d}", f"{day.day:02d}", day)
+            formato = "csv.zst" if url.endswith(".zst") else "zip"
+            logger.info("Último archivo NOAA disponible: %s (%s)", url.rsplit("/", 1)[-1], formato)
             try:
                 meta = run_ingestion(source="noaa", url=url)
                 meta["data_date"] = str(day)
