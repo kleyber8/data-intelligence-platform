@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from intelligence.db import get_engine
+from intelligence.validator import BRIEFING_SCHEMA
 from src.config import settings
 
 logger = logging.getLogger(__name__)
@@ -337,6 +338,43 @@ class CircuitBreaker:
             self._open_until.pop(provider, None)
 
 
+def _gemini_json_schema() -> dict[str, Any]:
+    """Adapta el contrato canónico a las palabras clave soportadas por Gemini."""
+    def _clean(node: Any) -> Any:
+        if isinstance(node, dict):
+            return {k: _clean(v) for k, v in node.items() if k != "minLength"}
+        if isinstance(node, list):
+            return [_clean(item) for item in node]
+        return node
+
+    return _clean(BRIEFING_SCHEMA)
+
+
+def _gemini_config(genai_types: Any) -> Any:
+    """Construye GenerateContentConfig con structured output nativo.
+
+    Usa ``response_json_schema`` (JSON Schema canónico, soportado por
+    ``google-genai`` 2.28) junto con ``response_mime_type='application/json'``.
+    Si la versión del SDK no acepta el campo, degrada a solo MIME type.
+    """
+    kwargs: dict[str, Any] = {
+        "temperature": settings.llm_temperature,
+        "max_output_tokens": settings.llm_max_tokens,
+        "top_k": settings.llm_top_k,
+        "response_mime_type": "application/json",
+    }
+    try:
+        return genai_types.GenerateContentConfig(
+            response_json_schema=_gemini_json_schema(), **kwargs
+        )
+    except (TypeError, ValueError):
+        logger.warning(
+            "SDK google-genai sin soporte de response_json_schema; "
+            "se mantiene response_mime_type=application/json"
+        )
+        return genai_types.GenerateContentConfig(**kwargs)
+
+
 class LLMClient:
     """Cliente LLM con prioridad de proveedores, caché y auditoría."""
 
@@ -366,12 +404,7 @@ class LLMClient:
                     timeout=settings.llm_timeout_seconds * 1000
                 ),
             )
-            config = genai_types.GenerateContentConfig(
-                temperature=settings.llm_temperature,
-                max_output_tokens=settings.llm_max_tokens,
-                top_k=settings.llm_top_k,
-                response_mime_type="application/json",
-            )
+            config = _gemini_config(genai_types)
             response = client.models.generate_content(
                 model=settings.gemini_model, contents=prompt, config=config
             )

@@ -79,18 +79,33 @@ class ValidationResult:
     errors: list[str] = field(default_factory=list)
 
 
-def _parse_json_object(payload: str | dict[str, Any]) -> dict[str, Any]:
-    """Convierte ``payload`` en dict; tolera fences Markdown ```json ... ```."""
-    if isinstance(payload, dict):
-        return payload
-    text = str(payload).strip()
+def _strip_markdown_fences(text: str) -> str:
+    """Elimina fences Markdown ```json ... ``` y recorta al objeto JSON."""
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
         text = re.sub(r"\s*```$", "", text)
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
-        raise ValueError("La respuesta no contiene un objeto JSON válido")
-    parsed = json.loads(text[start : end + 1])
+        return text
+    return text[start : end + 1]
+
+
+def _parse_json_object(payload: str | dict[str, Any]) -> dict[str, Any]:
+    """Convierte ``payload`` en dict con parse tolerante a fences Markdown.
+
+    Intenta ``json.loads`` directo; si falla, limpia fences y reintenta una
+    segunda vez antes de rechazar. Sin dependencias adicionales.
+    """
+    if isinstance(payload, dict):
+        return payload
+    text = str(payload).strip()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        cleaned = _strip_markdown_fences(text)
+        if cleaned == text:
+            raise ValueError("La respuesta no contiene un objeto JSON válido") from None
+        parsed = json.loads(cleaned)
     if not isinstance(parsed, dict):
         raise ValueError("La respuesta JSON no es un objeto")
     return parsed

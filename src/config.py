@@ -100,9 +100,11 @@ class Settings(BaseSettings):
 
     # Timeout estricto por llamada LLM, en segundos. Rango 1-120, default 20.
     llm_timeout_seconds: int = Field(default=20, ge=1, le=120)
-    # Tope de tokens de salida por respuesta. Rango 100-8192, default 900
-    # (suficiente para JSON + resumen Markdown breve).
-    llm_max_tokens: int = Field(default=900, ge=100, le=8192)
+    # Tope de tokens de salida por respuesta. Rango 100-8192, default 2048.
+    # Medición 2026-12-29: con 900 tokens, Gemini alcanzaba 883-884 tokens y
+    # truncaba el JSON antes de cerrar las llaves; 2048 deja margen para
+    # summary_md de 150-300 palabras + razonamiento del fallback GLM.
+    llm_max_tokens: int = Field(default=2048, ge=100, le=8192)
     # Temperatura de muestreo. Rango 0.0-1.0, default 0.1 (baja creatividad
     # para priorizar fidelidad a las métricas inyectadas).
     llm_temperature: float = Field(default=0.1, ge=0.0, le=1.0)
