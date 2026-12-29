@@ -140,4 +140,20 @@ Este documento detalla la implementación y validación técnica de las 9 fases 
 *   **Fixes técnicos:** dim_port (doble conversión Web Mercator→WGS84), idx_stg_ais_lat_lon, SET LOCAL enable_seqscan = off, Jinja compilation error (-- dentro de config).
 
 ---
+
+## 🧠 Fase 10: Capa de Inteligencia (LLM) (CERRADA)
+
+**Fecha de cierre:** 2026-12-21 · **Tag:** `v0.10.0-intelligence-layer` · rama `feat/phase10-intelligence-layer`
+
+**Objetivo:** transformar métricas ya validadas de Gold/Reconciliation en briefings operacionales en lenguaje natural, trazables y validados. El LLM **no es fuente de verdad**: solo sintetiza. Detalle completo en [10. Capa de Inteligencia](./10_intelligence_layer.md).
+
+*   **Tablas nuevas:** `gold.intelligence_events`, `gold.briefings`, `metadata.llm_runs`, `metadata.llm_cache` (DDL aditivo, idempotente, con atribución GFW en COMMENT).
+*   **Módulo `intelligence/`:** detección determinista de eventos, constructor de contexto, prompts versionados (v1/v2), cliente Gemini 3.5 Flash Lite + GLM-4.7-Flash, validación estricta B+C (JSON Schema + grounding numérico y de entidades), fallback determinista y servicio orquestador con caché y `force_refresh`.
+*   **Eventos reales:** 11 sobre `data_interval=2026-09-30` (5 `congestion_high`, 5 `speed_anomaly`, 1 `reconciliation_agreement_summary`).
+*   **Briefings reales:** 6 en total — 3 v1 `validated` con Gemini, 1 v2 `validated` con Gemini (192 palabras) y 2 v2 `validated_fallback` por HTTP 503 de Gemini y HTTP 401 de GLM (credencial expirada). Nunca se dejó el sistema sin briefing.
+*   **Caché y trazabilidad:** 6 entradas en `metadata.llm_cache`, todas con `briefing_id`; 21 llamadas Gemini correctas (media 3.783 ms, 75.258 tokens entrada / 17.308 salida), errores sanitizados en `metadata.llm_runs`. Grounding 58/58 (100 %).
+*   **Orquestación y consumo:** DAG 08 diario (`0 6 * * *`) independiente de NOAA/GFW; API `GET /briefings`, `GET /briefings/{id}`, `GET /intelligence/events` y `POST /intelligence/briefings/generate` protegido; visor Streamlit + Tailwind en `dashboards/`.
+*   **Seguridad:** sin secretos en repo/logs/BD/UI; `api_user` con SELECT solo sobre las dos tablas Gold nuevas; atribución GFW en tablas, briefings, API y visor.
+
+---
 *Documento mantenido bajo el esquema: problema → alternativas → decisión → justificación → consecuencias.*
