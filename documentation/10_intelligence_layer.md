@@ -92,13 +92,16 @@ Contrato estricto de salida del LLM (únicamente JSON, sin texto extra):
 4. **Atribución GFW obligatoria** cuando `uses_gfw=true`, con el literal `Data provided by Global Fishing Watch`.
 5. **Anti-alucinación / anti-fuga:** se rechazan patrones `AIza…`, `eyJ…`, `Bearer …`, `api_key=`, `token=`, y de instrucciones tipo *ignore previous*.
 
+**Parse tolerante (polish v0.10.1):** `validator.py` intenta `json.loads` directo y, si falla, limpia fences Markdown (```json ... ```) y reintenta una segunda vez antes de rechazar, sin dependencias nuevas.
+
 Flujo: si la validación falla, se reenvía el prompt con los errores (1 reintento). Si vuelve a fallar —o ningún proveedor responde— `intelligence/fallback.py` genera el mismo esquema con métricas reales y persiste `validated_fallback`. **Nunca se deja al sistema sin briefing.**
 
 ## 6. Proveedores, caché y optimización
 
 - **Primario:** Gemini (AI Studio), modelo `gemini-3.5-flash-lite`. La familia 2.5 devuelve 404 para cuentas nuevas (verificado 2026-12-21).
-- **Fallback:** Z.ai GLM-4.7-Flash vía SDK OpenAI-compatible (`ZAI_API_BASE_URL`).
-- **Reglas:** timeout 20 s, `temperature=0.1`, `max_output_tokens=900`, 1 reintento con `Retry-After`, circuit breaker (3 fallos / 120 s), presupuesto diario 200.000 tokens, coste estimado en `llm_runs`.
+- **Structured output nativo (polish v0.10.1):** `GenerateContentConfig` fija `response_mime_type="application/json"` y `response_json_schema` con el JSON Schema canónico del contrato (adaptado a las keywords soportadas por `google-genai` 2.28, sin `minLength`). Se descartó `response_schema` con Pydantic porque el transformador del SDK no lo serializa en esta versión.
+- **Fallback:** Z.ai GLM-4.7-Flash vía SDK OpenAI-compatible (`ZAI_API_BASE_URL`). Tras renovar `ZAI_API_KEY` (2026-12-28) se verificó **HTTP 200** y generación de JSON válido (~5,3 s, con razonamiento interno incluido en `max_tokens`).
+- **Reglas:** timeout 20 s, `temperature=0.1`, `max_output_tokens=2048` (ampliado desde 900 tras medir truncamientos a 883-884 tokens que rompían el JSON), 1 reintento con `Retry-After`, circuit breaker (3 fallos / 120 s), presupuesto diario 200.000 tokens, coste estimado en `llm_runs`.
 - **Caché:** `metadata.llm_cache` por `sha256(prompt_version|briefing_type|source_hash)`; si hay hit validado vigente, se reutiliza el `briefing_id` sin llamar al LLM. `generate_briefing(..., force_refresh=True)` fuerza regeneración (backward-compatible) sin borrar filas.
 - **Boilerplate determinista:** fecha, tabla de métricas, atribución y JSON los construye el servicio; el LLM redacta solo `summary_md`. Contexto limitado a `top-K=5` eventos.
 
@@ -121,7 +124,7 @@ Parámetros de `dag_run.conf` documentados en `doc_md`: `data_interval`, `briefi
 
 ## 8. Visor visual
 
-`dashboards/intelligence_viewer.py` — Streamlit + Tailwind, **solo GET por HTTP** a `INTELLIGENCE_API_URL` (default `http://localhost:8000`). Dos pestañas: *Briefings* (filtros por tipo/estado, detalle Markdown + JSON) y *Eventos de inteligencia* (dataframe filtrable y `metrics_json`). Incluye estados loading/empty/error, badges de estado y atribución GFW visible en hero, tabla, detalle y eventos. No construye el dashboard BI completo (diferido a la etapa Snowflake con Tableau/Power BI).
+`dashboards/intelligence_viewer.py` — Streamlit + Tailwind, **solo GET por HTTP** a `INTELLIGENCE_API_URL` (default `http://localhost:8000`). Dos pestañas: *Briefings* (filtros por tipo/estado, detalle Markdown + JSON) y *Eventos de inteligencia* (dataframe filtrable y `metrics_json`). Incluye estados loading/empty/error, badges de estado y atribución GFW visible en hero, tabla, detalle y eventos. El hero usa `st.iframe` (reemplazo de `st.components.v1.html`, deprecado en Streamlit 1.56+). No construye el dashboard BI completo (diferido a la etapa Snowflake con Tableau/Power BI).
 
 ```bash
 streamlit run dashboards/intelligence_viewer.py
@@ -140,16 +143,16 @@ streamlit run dashboards/intelligence_viewer.py
 | Métrica | Valor |
 | :--- | :--- |
 | Eventos detectados | 11 (5 `congestion_high`, 5 `speed_anomaly`, 1 `reconciliation_agreement_summary`) |
-| Briefings generados | 6 (3 v1 `validated`, 1 v2 `validated`, 2 v2 `validated_fallback`) |
-| Llamadas Gemini correctas | 21, latencia media 3.783 ms, 75.258 tokens entrada / 17.308 salida |
-| Errores Gemini | 4 × HTTP 503 (alta demanda), 1 timeout, 2 × 404 con modelos 2.5 retirados |
-| Errores GLM | 3 × HTTP 401 (`token expired or incorrect`) — credencial a renovar |
+| Briefings generados | 6 (**6/6 `validated` con Gemini**: 3 v1 + 3 v2; **0 `validated_fallback`** tras el polish) |
+| Ratio validated : fallback | Antes del polish 4:2 (67 % validados) → **después 6:0 (100 % validados)** |
+| Llamadas Gemini correctas | 31, latencia media 3.808 ms, 115.045 tokens entrada / 27.242 salida |
+| Errores Gemini | 6 × HTTP 503 (alta demanda), 1 timeout, 2 × 404 con modelos 2.5 retirados |
+| GLM fallback | Token renovado → **HTTP 200** y JSON válido verificado (no necesario en la regeneración final porque Gemini respondió) |
 | Grounding de cifras | **58/58 (100 %)** de `cited_metrics` coinciden con `source_metrics` |
-| Rechazo del validador | 2 respuestas largas con JSON mal formado → rechazo → reintento → `validated_fallback` |
+| Causa raíz del JSON mal formado | Truncamiento a 883-884 tokens con `max_output_tokens=900`; corregido a 2048 + `response_json_schema` + parse tolerante |
 | Entradas de caché | 6, todas con `briefing_id` asociado |
-| Extensión `summary_md` (v2 real) | 192 palabras (objetivo 150-300) |
-| Degradación | Fallback determinista activado ante 503/401 y ante JSON inválido del LLM |
-| Verificación QA / seguridad | `pytest` 32/32 PASS · `ruff` limpio · `dbt test tag:gfw` PASS=11 · DagBag 0 errores · 0 secretos en repo/logs/BD/UI |
+| Extensión `summary_md` (v2 reales) | 192 / 212 / 134 palabras (objetivo 150-300) |
+| Verificación QA / seguridad | `pytest` 35/35 PASS · `ruff` limpio · `dbt test tag:gfw` PASS=11 · DagBag 0 errores · 0 secretos en repo/logs/BD/UI |
 
 ## 11. Criterios de cierre
 
@@ -164,10 +167,11 @@ streamlit run dashboards/intelligence_viewer.py
 
 ## 12. Deuda técnica residual
 
-1. **Credencial Z.ai/GLM expirada (401):** renovar `ZAI_API_KEY` por parte del usuario para activar el fallback LLM.
-2. **JSON mal formado en respuestas largas:** al pedir 150-300 palabras, Gemini devolvió en dos ocasiones comillas sin escapar dentro de `summary_md`; el validador rechazó correctamente y activó `validated_fallback`. Mejora futura: reforzar la instrucción de escapado JSON o usar *structured output* con esquema nativo.
-3. **503 transitorio de Gemini en tier gratuito:** mitigado por el fallback determinista y el circuit breaker; no bloquea los DAGs 01-07.
-4. **Auditoría de subagentes por cuota:** las tareas de `security` y `qa-validation` se cortaron por límite de cuota del proveedor de modelos; ambas verificaciones se completaron de forma directa en esta sesión y sus resultados están reflejados aquí.
+1. **503 transitorio de Gemini en tier gratuito:** mitigado por el fallback LLM GLM-4.7-Flash (ya operativo tras renovar `ZAI_API_KEY`), el fallback determinista y el circuit breaker; no bloquea los DAGs 01-07.
+2. **Failover entre proveedores:** la validación insatisfecha reintenta con el mismo proveedor y, si persiste, usa el fallback determinista; el cambio a GLM ocurre ante errores de proveedor (503/timeout), no ante rechazos del validador.
+3. **Extensión:** `anomaly_explain` v2 quedó en 134 palabras (ligeramente bajo el objetivo de 150-300), con 100 % de grounding y estado `validated`.
+4. **Aviso informativo del SDK `google-genai`:** recomienda `Chat.send_message` frente a `Models.generate_content` para llamadas con AFC; no afecta la funcionalidad.
+5. **Auditoría de subagentes por cuota:** las tareas de `security` y `qa-validation` se cortaron por límite de cuota del proveedor de modelos; ambas verificaciones se completaron de forma directa y sus resultados están reflejados aquí.
 
 ---
 

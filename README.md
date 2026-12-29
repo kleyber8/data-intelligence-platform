@@ -64,7 +64,7 @@ El pipeline no es teoría. Desde la Fase 8 opera con **datos reales de NOAA (AIS
 
 Detalle operativo: **[08. Integración GFW](./documentation/08_gfw_integration.md)** · **[09. Hardening Fase 9](./documentation/09_phase9_hardening.md)** · **[10. Capa de Inteligencia](./documentation/10_intelligence_layer.md)**
 
-> **Fase 10 (2026-12-21):** 1 briefing real validado con Gemini sobre datos de 2026 (`reconciliation_summary`, 192 palabras) y 2 briefings `validated_fallback` por 503 transitorio de Gemini y credencial GLM expirada. Sin regresión en QG1-3 ni QG-GFW-1-3; DAGs 01-07 intactos.
+> **Fase 10 (polish `v0.10.1`, 2026-12-29):** 6/6 briefings `validated` con Gemini sobre datos 2026 (structured output nativo + `max_output_tokens=2048`, grounding 58/58 = 100 %). GLM-4.7-Flash operativo tras renovar `ZAI_API_KEY` (HTTP 200). Sin regresión en QG1-3 ni QG-GFW-1-3; DAGs 01-07 intactos.
 
 ---
 
