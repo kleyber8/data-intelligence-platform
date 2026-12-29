@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict
-from datetime import datetime
-from typing import List, Optional
+from datetime import date, datetime
+from typing import List, Literal, Optional
 
 # ---------- Auth ----------
 class Token(BaseModel):
@@ -85,3 +85,63 @@ class ETAPredictionRequest(BaseModel):
 class ETAPredictionResponse(BaseModel):
     predicted_eta_hours: float
     model_version: str
+
+# ---------- Intelligence (Fase 10) ----------
+class BriefingItem(BaseModel):
+    """Briefing trazable de la capa de inteligencia (gold.briefings)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    briefing_id: str
+    briefing_type: str
+    data_interval: date
+    title: str
+    body_md: str
+    structured_json: dict
+    status: str
+    attribution: str | None = None
+    generated_at: datetime
+
+
+class BriefingList(BaseModel):
+    """Lista paginada de briefings con el total de filas del filtro."""
+
+    items: list[BriefingItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class EventItem(BaseModel):
+    """Evento determinista de gold.intelligence_events."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    event_id: str
+    event_type: str
+    severity: str
+    port_id: str | None = None
+    vessel_id: str | None = None
+    mmsi: str | None = None
+    occurred_at: datetime
+    metrics_json: dict
+    source: str
+    attribution: str | None = None
+    created_at: datetime
+
+
+class EventList(BaseModel):
+    """Lista paginada de eventos con el total de filas del filtro."""
+
+    items: list[EventItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class GenerateBriefingRequest(BaseModel):
+    """Cuerpo para generar un briefing bajo demanda (endpoint protegido)."""
+
+    briefing_type: Literal["daily_ops", "anomaly_explain", "reconciliation_summary"]
+    data_interval: date
+    target_id: str | None = None

@@ -70,6 +70,18 @@ La latencia real observada durante la validación fue de **91,2 h inicialmente y
 
 > **Decisión de gobernanza:** el umbral se mide contra datos reales, no contra un valor teórico. Si la latencia observada supera 120 h, se actualiza el parámetro —no se relajan las reglas ni se silencian las violaciones.
 
+### 2.5. Validación B+C de la capa de inteligencia (Fase 10)
+
+El LLM no introduce una nueva fuente de verdad: su salida pasa por un **Quality Gate de síntesis** antes de persistirse. Este gate extiende la triple barrera sin reemplazarla.
+
+*   **Contrato de salida:** JSON Schema estricto (`additionalProperties: false`) con `title`, `summary_md`, `cited_metrics`, `event_ids` y `attribution`. Cualquier texto extra fuera del JSON invalida la respuesta.
+*   **Grounding numérico (B):** cada `cited_metrics[i].key` debe existir en `source_metrics`; los valores se comparan con igualdad exacta para enteros y con tolerancia configurable (`llm_numeric_tolerance_pct`, default 0,5 %) para porcentajes. El LLM tiene prohibido calcular métricas nuevas.
+*   **Grounding de entidades (C):** cada `event_id`, `port_id`, `vessel_id` y `mmsi` citado debe aparecer en el contexto inyectado. Una entidad inventada rechaza el briefing.
+*   **Atribución y seguridad:** si `uses_gfw=true`, `attribution` debe contener literalmente *Data provided by Global Fishing Watch*. Se rechazan patrones de secretos (`AIza…`, `eyJ…`, `Bearer …`) y de *prompt injection*.
+*   **Reintento y degradación:** 1 reintento con los errores de validación añadidos al prompt; si vuelve a fallar o no hay proveedor, el generador determinista produce un briefing `validated_fallback`. **El sistema nunca se queda sin briefing**, pero el estado expone honestamente si hubo degradación.
+*   **Exposición por defecto:** la API solo lista `validated` y `validated_fallback`. `needs_review` y `failed` quedan para consulta interna/QA, no para consumo general.
+*   **No regresión:** la capa LLM es aditiva. No modifica QG1/QG2/QG3 ni QG-GFW-1/2/3, y un fallo del LLM no bloquea los DAGs 01-07.
+
 ## 3. El Sistema de Cuarentena (No-Silent Drops)
 
 El antipatrón más peligroso en ingeniería de datos es la **eliminación silenciosa** (dropear registros que no cumplen reglas sin dejar rastro). En esta plataforma, los datos nunca se borran: se aíslan en la tabla `quarantine.quarantine_records`.

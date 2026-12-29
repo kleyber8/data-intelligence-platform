@@ -11,6 +11,7 @@
 [![Seguridad](./documentation/04_security_roadmap.md)](./documentation/04_security_roadmap.md)
 [![GFW](./documentation/08_gfw_integration.md)](./documentation/08_gfw_integration.md)
 [![Fase 9](./documentation/09_phase9_hardening.md)](./documentation/09_phase9_hardening.md)
+[![Fase 10](./documentation/10_intelligence_layer.md)](./documentation/10_intelligence_layer.md)
 [![Licencia](./LICENSE)](./LICENSE)
 
 </div>
@@ -36,7 +37,7 @@ Buscamos demostrar que la transparencia técnica y el uso de herramientas open-s
 
 ---
 
-## ⚡ Estado de Avance: 9 Fases Cerradas + Integración GFW
+## ⚡ Estado de Avance: 10 Fases Cerradas + Capa de Inteligencia LLM
 
 El pipeline no es teoría. Desde la Fase 8 opera con **datos reales de NOAA (AIS) y del World Port Index**; desde la Fase 9 incorpora **Global Fishing Watch como fuente complementaria** (sin reemplazar NOAA). Entorno local *end-to-end* validado con datos reales, Quality Gates y pruebas automatizadas.
 
@@ -59,8 +60,11 @@ El pipeline no es teoría. Desde la Fase 8 opera con **datos reales de NOAA (AIS
 | **7** | 🤖 **Machine Learning** | **XGBoost (ETA)**, **Causalidad de Granger**, ingesta de puertos NGA y endpoint `/predict/eta`. |
 | **8** | 🚀 **Hardening de Producción** | **8.1M registros NOAA reales**, idempotencia SHA-256 (`landed → completed`), **COPY masivo + Lazy API** (Bronze en segundos), **3,804 puertos reales (espejo Hugging Face)**, Silver materializado como `table` con `post-hooks` de índices y **QG2 con threshold de tolerancia del 1%**. |
 | **9** | 🛡️ **Hardening + Integración GFW** | **NOAA 2026 ingested (CSV.ZST)**: particiones y QG1 *Shadow Partition* re-ejecutable, incrementales sin `--full-refresh`, RLS/vistas seguras, **2.265.718 eventos GFW** y **Reconciliation Mart** con **2.476 `both_agree`** (x3.16 vs 784, 100 % de pares comparables). Tag `v0.9.0-hardening-gfw`. |
+| **10** | 🧠 **Capa de Inteligencia (LLM)** | **El LLM no es fuente de verdad**: sintetiza métricas deterministas de Gold/Reconciliation. **11 eventos**, **6 briefings** (JSON validado + Markdown), validación **B+C** con grounding numérico/entidades, fallback determinista, caché y circuit breaker. Gemini 3.5 Flash Lite primario, GLM-4.7-Flash fallback. DAG 08, API `/briefings` y `/intelligence/events`, visor Streamlit/Tailwind. Tag `v0.10.0-intelligence-layer`. |
 
-Detalle operativo: **[08. Integración GFW](./documentation/08_gfw_integration.md)** · **[09. Hardening Fase 9](./documentation/09_phase9_hardening.md)**
+Detalle operativo: **[08. Integración GFW](./documentation/08_gfw_integration.md)** · **[09. Hardening Fase 9](./documentation/09_phase9_hardening.md)** · **[10. Capa de Inteligencia](./documentation/10_intelligence_layer.md)**
+
+> **Fase 10 (polish `v0.10.1`, 2026-12-29):** 6/6 briefings `validated` con Gemini sobre datos 2026 (structured output nativo + `max_output_tokens=2048`, grounding 58/58 = 100 %). GLM-4.7-Flash operativo tras renovar `ZAI_API_KEY` (HTTP 200). Sin regresión en QG1-3 ni QG-GFW-1-3; DAGs 01-07 intactos.
 
 ---
 
@@ -77,9 +81,10 @@ data-intelligence-platform/
 │   ├── 04_security_roadmap.md# Seguridad, RBAC y Assume Breach
 │   ├── 05_quality_governance.md# Calidad, linaje, QG y tolerancia de ruido
 │   ├── 06_quickstart_guide.md# Guía de inicio rápido (Fedora/Docker)
-│   ├── 07_roadmap.md         # Hoja de ruta (Fases 10 a 13)
+│   ├── 07_roadmap.md         # Hoja de ruta (Fases 11 a 14)
 │   ├── 08_gfw_integration.md # GFW como fuente complementaria y reconciliation
-│   └── 09_phase9_hardening.md# Hardening, particiones y validación con datos reales
+│   ├── 09_phase9_hardening.md# Hardening, particiones y validación con datos reales
+│   └── 10_intelligence_layer.md# Capa LLM, validación B+C, fallback y visor
 ├── data/                     # Data Lake Local (Estructura Hive / S3)
 │   ├── raw/                  # Capa Landing inmutable
 │   ├── bronze/               # Fidelidad estructural
@@ -91,6 +96,15 @@ data-intelligence-platform/
 │   ├── maritime/             # NOAA AIS real (Lazy API + COPY masivo + idempotencia)
 │   ├── ports/                # World Port Index (espejo CSV Hugging Face)
 │   └── gfw_events.py         # Ingesta GFW (5 endpoints, rate limit y dedupe)
+├── intelligence/             # Fase 10: detección, contexto, LLM, validación y fallback
+│   ├── events.py             # Eventos deterministas sobre Gold/Reconciliation
+│   ├── context_builder.py    # JSON compacto y trazable (source_metrics)
+│   ├── llm_client.py         # Gemini primario + GLM fallback, caché y circuit breaker
+│   ├── validator.py          # JSON Schema + grounding B+C + anti-injection
+│   ├── fallback.py           # Briefing determinista sin LLM
+│   ├── service.py            # Orquestación, reintento y persistencia idempotente
+│   └── prompts/              # Plantillas versionadas v1/v2 (3 tipos de briefing)
+├── dashboards/               # Visor Streamlit + Tailwind (consume la API por HTTP)
 ├── src/                      # Código fuente modular (Core lógico)
 │   ├── config.py             # Configuración y Settings (Pydantic)
 │   ├── clients/              # Cliente GFW (Bearer, 5 req/s, 50.000/día, backoff)

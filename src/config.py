@@ -5,7 +5,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -70,6 +70,86 @@ class Settings(BaseSettings):
     # permite encontrar el último archivo publicado (2023-12-31 en el ZIP legacy).
     noaa_lookback_days: int = 1460
     noaa_scan_years: int = 5
+
+    # ============================================================
+    # Fase 10 — Capa de Inteligencia LLM
+    # Parámetros sobrescribibles por entorno (.env). Los secretos
+    # (GEMINI_API_KEY / ZAI_API_KEY) se declaran sin valor por defecto,
+    # se leen del entorno y NUNCA se loguean ni incluyen en prompts.
+    # ============================================================
+
+    # Credenciales (nombres de variable, nunca valores hardcodeados).
+    gemini_api_key: str = ""
+    zai_api_key: str = ""
+
+    # Modelo Gemini primario. String libre; default "gemini-3.5-flash-lite".
+    # Verificado 2026-12-21: la familia 2.5 devuelve 404 para cuentas nuevas;
+    # 3.5-flash-lite responde 200 con latencia ~1.9 s en tier gratuito.
+    gemini_model: str = "gemini-3.5-flash-lite"
+    # Modelo GLM de fallback (compatible OpenAI). Default "glm-4.7-flash".
+    zai_model: str = "glm-4.7-flash"
+    # Base URL de la API compatible OpenAI de Z.AI.
+    # Default "https://api.z.ai/api/paas/v4". Se acepta también ZAI_BASE_URL
+    # por compatibilidad con entornos previos.
+    zai_api_base_url: str = Field(
+        default="https://api.z.ai/api/paas/v4",
+        validation_alias=AliasChoices(
+            "ZAI_API_BASE_URL", "zai_api_base_url", "ZAI_BASE_URL", "zai_base_url"
+        ),
+    )
+
+    # Timeout estricto por llamada LLM, en segundos. Rango 1-120, default 20.
+    llm_timeout_seconds: int = Field(default=20, ge=1, le=120)
+    # Tope de tokens de salida por respuesta. Rango 100-8192, default 2048.
+    # Medición 2026-12-29: con 900 tokens, Gemini alcanzaba 883-884 tokens y
+    # truncaba el JSON antes de cerrar las llaves; 2048 deja margen para
+    # summary_md de 150-300 palabras + razonamiento del fallback GLM.
+    llm_max_tokens: int = Field(default=2048, ge=100, le=8192)
+    # Temperatura de muestreo. Rango 0.0-1.0, default 0.1 (baja creatividad
+    # para priorizar fidelidad a las métricas inyectadas).
+    llm_temperature: float = Field(default=0.1, ge=0.0, le=1.0)
+    # Top-K de muestreo del LLM y, además, número máximo de eventos/IDs que
+    # se inyectan en el contexto. Rango 1-50, default 5.
+    llm_top_k: int = Field(default=5, ge=1, le=50)
+    # Tolerancia relativa (%) al validar cifras decimales/porcentajes citadas
+    # por el LLM frente a source_metrics. Rango 0-100, default 0.5 (%).
+    # Los enteros se validan con igualdad exacta.
+    llm_numeric_tolerance_pct: float = Field(default=0.5, ge=0.0, le=100.0)
+    # TTL de la caché de briefings en metadata.llm_cache. Rango 1-720 h,
+    # default 72 h. Evita llamadas repetidas con el mismo source_hash.
+    llm_cache_ttl_hours: int = Field(default=72, ge=1, le=720)
+    # Reintentos ante error transitorio (429/timeout/5xx) por proveedor.
+    # Rango 0-5, default 1 (un reintento respetando Retry-After).
+    llm_max_retries: int = Field(default=1, ge=0, le=5)
+    # Presupuesto diario máximo de tokens (entrada+salida) agregado en
+    # metadata.llm_runs. Rango >=0, default 200.000 tokens/día. Al excederse
+    # se corta la llamada LLM y el servicio usa el fallback determinista.
+    llm_daily_token_budget: int = Field(default=200_000, ge=0)
+    # Circuit breaker por proveedor: fallos consecutivos que lo abren.
+    # Rango 1-20, default 3.
+    llm_circuit_breaker_threshold: int = Field(default=3, ge=1, le=20)
+    # Cooldown del circuit breaker abierto, en segundos. Rango 1-3600,
+    # default 120 s.
+    llm_circuit_breaker_cooldown_seconds: int = Field(default=120, ge=1, le=3600)
+    # Orden de proveedores a intentar. Valores permitidos: "gemini", "glm".
+    # Default ["gemini", "glm"] (primario Gemini, fallback GLM).
+    provider_priority: list[str] = Field(default_factory=lambda: ["gemini", "glm"])
+    # Tarifas opcionales para estimar coste en metadata.llm_runs (USD por
+    # 1M de tokens). Default 0.0 para no inventar tarifas; sobrescribir si
+    # el proveedor factura.
+    llm_input_cost_per_1m_usd: float = Field(default=0.0, ge=0.0)
+    llm_output_cost_per_1m_usd: float = Field(default=0.0, ge=0.0)
+
+    # Umbrales de detección determinista de eventos (Fase 10).
+    # Score de congestión 0-100 a partir del cual se emite congestion_high.
+    # Rango 0-100, default 75.0 (alineado con nivel "critical" de Gold).
+    event_congestion_high_score: float = Field(default=75.0, ge=0.0, le=100.0)
+    # Desviación porcentual del score diario frente a la media de 7 días
+    # previos para emitir congestion_deviation. Rango >=0, default 25.0 %.
+    event_congestion_deviation_pct: float = Field(default=25.0, ge=0.0)
+    # Score mínimo (nudos de delta) para considerar una anomalía relevante.
+    # Rango >=0, default 5.0.
+    event_anomaly_min_score: float = Field(default=5.0, ge=0.0)
 
     def require_gfw_token(self) -> str:
         """Fail-fast: ninguna llamada a GFW sin token personal válido."""
