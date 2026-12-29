@@ -13,7 +13,6 @@ from typing import Any
 import httpx
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 API_BASE_URL: str = getenv("INTELLIGENCE_API_URL", "http://localhost:8000").rstrip("/")
 REQUEST_TIMEOUT_SECONDS: int = 8
@@ -147,7 +146,7 @@ def _fetch_items(path: str, params: dict[str, str | int]) -> list[dict[str, Any]
 
 def _render_hero() -> None:
     """Dibuja el encabezado hero con Tailwind y atribución GFW permanente."""
-    components.html(HERO_HTML, height=150, scrolling=False)
+    st.iframe(HERO_HTML, height=150)
 
 
 def _render_sidebar() -> tuple[str, str, int]:
